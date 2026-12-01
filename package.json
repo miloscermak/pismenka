@@ -1,17 +1,15 @@
 {
-  "name": "pismenka-competitive",
-  "version": "1.0.0",
+  "name": "pismenka",
+  "version": "3.0.0",
   "description": "Denní puzzle hra - Všichni řeší stejné slovo!",
+  "type": "module",
   "scripts": {
-    "dev": "vercel dev",
-    "build": "echo 'No build needed'",
-    "start": "vercel dev"
+    "dev": "netlify dev"
   },
   "keywords": ["puzzle", "game", "czech", "word-game"],
   "author": "Miloš Čermák",
   "license": "MIT",
   "dependencies": {
-    "@vercel/node": "^3.0.0",
     "@upstash/redis": "^1.25.0"
   },
   "engines": {
