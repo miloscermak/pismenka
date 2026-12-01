@@ -35,9 +35,9 @@ netlify/functions/
 - `POST admin_get_stats`, `POST admin_set_word` – vyžadují `admin_password`
 
 ## Herní mechanika
-- Slovník 56 českých 8-písmenných slov (hardcoded v `lib/game.js`)
+- Slovník 50 českých 8-písmenných slov (hardcoded v `lib/game.js`), v žádném se neopakuje písmeno – se dvěma stejnými písmeny šlo puzzle někdy dokončit jen jejich prohozením, což hráč nepozná. Admin slovo s opakovaným písmenem odmítne.
 - Den se počítá podle času Europe/Prague
-- Pořadí slov je zamíchané tajným klíčem (HMAC), každé slovo jednou za 56 dní
+- Pořadí slov je zamíchané tajným klíčem (HMAC), každé slovo jednou za 50 dní
 - Slovo nastavené adminem platí do půlnoci; aktuální slovo je v Redisu (`current_game`)
 - Jedno zamíchání na den pro všechny (deterministicky z data + slova + tajného klíče)
 - Jedna soutěžní hra na hráče a den; hráč = náhodné ID v localStorage (`pismenka_player_id`)

@@ -300,7 +300,7 @@
         <div class="admin-section">
             <h2>🎯 Nastavit nové slovo</h2>
             <div class="form-group">
-                <label class="form-label">Nové slovo (8 písmen):</label>
+                <label class="form-label">Nové slovo (8 písmen, žádné dvakrát):</label>
                 <input type="text" id="newWord" class="form-input" placeholder="např. KRÁLOVNA" maxlength="8" style="text-transform: uppercase;">
             </div>
             <button onclick="setNewWord()" class="btn btn-danger">🔄 Resetovat hru s novým slovem</button>
@@ -389,6 +389,12 @@
             
             if (word.length !== 8) {
                 showMessage('wordMessage', 'Slovo musí mít přesně 8 písmen', 'error');
+                return;
+            }
+
+            // Se dvěma stejnými písmeny by puzzle někdy nešlo poznatelně dokončit
+            if (new Set(word).size !== 8) {
+                showMessage('wordMessage', 'Žádné písmeno se nesmí opakovat', 'error');
                 return;
             }
 
