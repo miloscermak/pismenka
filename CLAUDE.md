@@ -14,13 +14,14 @@ Denní slovní hra typu "osmička" (sliding puzzle 3x3) s českými 8-písmenný
 index.html          # Redirect na public/index.html
 vercel.json         # Vercel konfigurace
 package.json        # Závislosti (@upstash/redis)
-public/
-  index.html        # Hlavní hra (UI + game logic, ~1000 řádků)
+README.md           # Popis projektu (záměrně mimo public/, aby nebyl veřejně na webu)
+SETUP_DATABASE.md   # Návod na založení Upstash Redis
+public/             # Vše tady je veřejně dostupné na webu
+  index.html        # Hlavní hra (UI + game logic, ~1200 řádků)
   admin.html        # Admin panel (nastavení slova, statistiky)
-api/
+api/                # Každý .js soubor tady je samostatný veřejný endpoint
   game.js           # API handler – všechny endpointy
   db.js             # Databázová vrstva (Redis / in-memory fallback)
-  game-old.js       # Stará verze (jen in-memory, nepoužívá se)
 ```
 
 ## API endpointy
@@ -30,14 +31,16 @@ api/
 - `GET /api/game?action=get_archive` – archiv posledních 30 dnů
 - `GET /api/game?action=health_check` – health check
 - `POST /api/game` action=admin_set_word – nastavení nového slova (admin)
-- `POST /api/game` action=admin_get_stats – statistiky (admin)
+- `POST /api/game` action=admin_get_stats – statistiky (admin, vyžaduje heslo)
 
 ## Herní mechanika
-- Slovník 50+ českých 8-písmenných slov (hardcoded v `api/game.js`)
-- Denní slovo se vybírá deterministicky podle data: `parseInt(YYYYMMDD) % words.length`
+- Slovník 56 českých 8-písmenných slov (hardcoded v `api/game.js`)
+- Denní slovo se vybírá deterministicky podle data (UTC): `parseInt(YYYYMMDD) % words.length`
+- Slovo nastavené adminem platí do konce dne (UTC), pak se vrací automatické
 - Puzzle se generuje na frontendu, kontrola řešitelnosti pomocí počtu inverzí
-- Žebříček: řazení primárně podle počtu tahů, sekundárně podle času
+- Žebříček: jen výsledky pro aktuální slovo dne, řazení podle tahů, pak podle času
 - Anti-spam: max 10 odeslání na IP za den
+- Jména hráčů se do HTML vkládají přes `escapeHtml()` – nikdy přímo
 
 ## Env proměnné
 - `UPSTASH_REDIS_REST_URL` – URL Upstash Redis (volitelné)
@@ -52,6 +55,5 @@ npm run dev   # spustí Vercel CLI dev server
 
 ## Poznámky
 - Frontend je celý v jednom HTML souboru (inline CSS + JS)
-- `game-old.js` je legacy verze, nepoužívá se
 - Admin panel: `/admin.html`
 - Při přesunu na Netlify bude potřeba přepsat serverless funkce z Vercel formátu na Netlify Functions

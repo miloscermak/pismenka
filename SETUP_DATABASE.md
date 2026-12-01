@@ -20,24 +20,25 @@
    - `UPSTASH_REDIS_REST_URL`
    - `UPSTASH_REDIS_REST_TOKEN`
 
-### 4. Nastav v Vercel
-1. **Jdi do Vercel dasboard**
+### 4. Nastav proměnné ve Vercelu
+1. **Jdi do Vercel dashboardu**
 2. **Vyber projekt "pismenka"**
 3. **Settings → Environment Variables**
 4. **Přidej:**
    ```
-   UPSTASH_REDIS_REST_URL = твоя_url
-   UPSTASH_REDIS_REST_TOKEN = твой_token
+   UPSTASH_REDIS_REST_URL = tvoje_url
+   UPSTASH_REDIS_REST_TOKEN = tvuj_token
+   ADMIN_PASSWORD = tvoje_admin_heslo
    ```
 5. **Save**
 
 ### 5. Redeploy
-1. **V Vercel: Deployments → tři tečky → Redeploy**
+1. **Ve Vercelu: Deployments → tři tečky → Redeploy**
 2. **Nebo:** Push cokoliv do GitHubu
 
 ## ✅ Test
 - Otevři `tvuj-web.vercel.app/api/game?action=health_check`
-- Měl by ukázat: `"database": "Redis"`
+- V odpovědi by mělo být `"database": "Redis"`
 
 ## 🔧 Fallback
 Pokud Redis nefunguje, hra automaticky použije memory storage (nefunkční mezi počítači).

@@ -1,0 +1,10 @@
+# macOS
+.DS_Store
+
+# Node
+node_modules/
+
+# Lokální tajné údaje a Vercel CLI
+.env
+.env.local
+.vercel/
