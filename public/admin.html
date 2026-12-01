@@ -257,6 +257,10 @@
             .time {
                 display: none;
             }
+
+            .platform-badge {
+                display: none;
+            }
         }
     </style>
 </head>
@@ -440,8 +444,8 @@
                     container.innerHTML = data.leaderboard.map(entry => `
                         <div class="leaderboard-entry">
                             <div class="rank">${entry.rank}.</div>
-                            <div class="player-name">${entry.player_name}</div>
-                            <div class="moves">${entry.moves} tahů</div>
+                            <div class="player-name">${escapeHtml(entry.player_name)}</div>
+                            <div class="moves">${formatMoves(entry.moves)}</div>
                             <div class="time">${formatTime(entry.time)}</div>
                         </div>
                     `).join('');
@@ -464,6 +468,21 @@
             setTimeout(() => {
                 element.innerHTML = '';
             }, 5000);
+        }
+
+        // Jméno hráče může obsahovat cokoli. Bez escapování by skript v jménu
+        // běžel v admin panelu a mohl si přečíst zadané admin heslo.
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = String(text);
+            return div.innerHTML;
+        }
+
+        // Česká množná čísla: 1 tah, 2–4 tahy, 5+ tahů
+        function formatMoves(count) {
+            if (count === 1) return '1 tah';
+            if (count >= 2 && count <= 4) return `${count} tahy`;
+            return `${count} tahů`;
         }
 
         function formatTime(seconds) {

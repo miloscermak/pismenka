@@ -86,6 +86,17 @@
             color: white;
         }
 
+        /* Bílý text na barevných kartách – obecné barvy .stat-label/.stat-value by ho jinak přebily */
+        .moves-indicator .stat-label,
+        .time-indicator .stat-label {
+            color: rgba(255,255,255,0.85);
+        }
+
+        .moves-indicator .stat-value,
+        .time-indicator .stat-value {
+            color: white;
+        }
+
         .game-container {
             background: rgba(255,255,255,0.95);
             padding: 30px;
@@ -482,6 +493,22 @@
                 height: 80px;
                 font-size: 2em;
             }
+
+            /* Plovoucí štítek na telefonu zakrýval dlaždice */
+            .platform-badge {
+                display: none;
+            }
+        }
+
+        /* Úzké telefony (360 px): bez tohohle hrací plocha přetékala do strany */
+        @media (max-width: 400px) {
+            body {
+                padding: 10px;
+            }
+
+            .game-container {
+                padding: 20px 15px;
+            }
         }
     </style>
 </head>
@@ -526,7 +553,7 @@
     </div>
 
     <div style="max-width: 400px; margin: 0 auto 20px; padding: 16px 20px; background: rgba(255,255,255,0.85); border-radius: 12px; font-size: 0.88em; color: #555; line-height: 1.6; text-align: center;">
-        Písmenka_ jsou hra založená na hlavolamu Patnáctka. Pokud vás zajímá tenhle druh kreativity, možná by vás mohl zajímat kurz vibecodingu pro neprogramátory. Vede ho Pavel Kasík a Miloš Čermák. Víc informací: <a href="http://vibecoding.inspiruj.se" target="_blank" style="color: #007bff;">vibecoding.inspiruj.se</a>
+        Písmenka_ jsou hra založená na hlavolamu Patnáctka. Pokud vás zajímá tenhle druh kreativity, možná by vás mohl zajímat kurz vibecodingu pro neprogramátory. Vede ho Pavel Kasík a Miloš Čermák. Víc informací: <a href="https://vibecoding.inspiruj.se" target="_blank" rel="noopener" style="color: #007bff;">vibecoding.inspiruj.se</a>
     </div>
 
     <div class="footer">
@@ -591,6 +618,8 @@
                 this.isGameActive = false;
                 this.emptyPos = { row: 2, col: 2 };
                 this.apiUrl = '/api/game';
+                this.wordDate = null;
+                this.countdownId = 0;
                 
                 this.loadTodaysWord();
                 this.bindEvents();
@@ -603,7 +632,7 @@
                     
                     if (data.success && data.word) {
                         this.currentWord = data.word;
-                        
+                        this.wordDate = data.date;
                         this.setupGame();
                     } else {
                         this.showError('Nepodařilo se načíst dnešní slovo');
@@ -634,11 +663,12 @@
             }
 
             reset() {
+                // Zamíchat znovu, pokud je stav neřešitelný nebo (vzácně) už složený
                 let attempts = 0;
                 do {
                     this.currentState = this.generateRandomState();
                     attempts++;
-                } while (!this.isSolvable(this.currentState) && attempts < 100);
+                } while ((!this.isSolvable(this.currentState) || this.isSolved()) && attempts < 100);
                 
                 this.findEmptyPosition();
                 this.moveCount = 0;
@@ -723,15 +753,18 @@
             }
 
             bindEvents() {
+                // Šipka = směr, kterým se posune dlaždice do mezery
+                const keyMoves = {
+                    ArrowUp: [1, 0],
+                    ArrowDown: [-1, 0],
+                    ArrowLeft: [0, 1],
+                    ArrowRight: [0, -1]
+                };
+
                 document.addEventListener('keydown', (e) => {
-                    if (!this.isGameActive) return;
-                    
-                    switch(e.key) {
-                        case 'ArrowUp': this.handleKeyMove(1, 0); break;
-                        case 'ArrowDown': this.handleKeyMove(-1, 0); break;
-                        case 'ArrowLeft': this.handleKeyMove(0, 1); break;
-                        case 'ArrowRight': this.handleKeyMove(0, -1); break;
-                    }
+                    if (!this.isGameActive || !keyMoves[e.key]) return;
+                    e.preventDefault(); // jinak šipky zároveň posouvají stránkou
+                    this.handleKeyMove(...keyMoves[e.key]);
                 });
             }
 
@@ -782,21 +815,30 @@
                 }
             }
 
-            // Přetahování dlaždic prstem na mobilu
+            // Přetahování dlaždic prstem na mobilu (klepnutí funguje taky)
             setupTouchDrag(tile, row, col) {
-                const TILE_SIZE = 90;   // musí odpovídat CSS
                 const THRESHOLD = 25;   // minimální vzdálenost pro uznání tahu
+                const TAP_LIMIT = 10;   // menší pohyb prstu bereme jako klepnutí
 
-                let startX = 0, startY = 0, dragging = false;
+                let startX = 0, startY = 0, maxShift = 0, dragging = false;
 
                 tile.addEventListener('touchstart', (e) => {
                     if (!this.isGameActive) return;
                     if (!this.isValidMove(row, col)) return;
                     startX = e.touches[0].clientX;
                     startY = e.touches[0].clientY;
+
+                    // Jak daleko smí dlaždice odjet: měříme skutečnou vzdálenost k mezeře,
+                    // protože velikost dlaždic se liší podle šířky displeje
+                    const emptyTile = document.querySelector('.puzzle-tile.empty');
+                    const from = tile.getBoundingClientRect();
+                    const to = emptyTile ? emptyTile.getBoundingClientRect() : from;
+                    maxShift = Math.abs(to.left - from.left) + Math.abs(to.top - from.top);
+
                     dragging = true;
                     tile.style.transition = 'none';
                     tile.style.zIndex = '20';
+                    // Zablokuje i následný "click", proto klepnutí řešíme v finishDrag
                     e.preventDefault();
                 }, { passive: false });
 
@@ -815,18 +857,18 @@
                         // pohyb jen horizontálně, jen správným směrem
                         dy = 0;
                         if (Math.sign(dx) !== Math.sign(dirX)) dx = 0;
-                        dx = Math.max(0, Math.min(Math.abs(dx), TILE_SIZE)) * Math.sign(dirX);
+                        dx = Math.min(Math.abs(dx), maxShift) * Math.sign(dirX);
                     } else if (dirY !== 0) {
                         // pohyb jen vertikálně, jen správným směrem
                         dx = 0;
                         if (Math.sign(dy) !== Math.sign(dirY)) dy = 0;
-                        dy = Math.max(0, Math.min(Math.abs(dy), TILE_SIZE)) * Math.sign(dirY);
+                        dy = Math.min(Math.abs(dy), maxShift) * Math.sign(dirY);
                     }
 
                     tile.style.transform = `translate(${dx}px, ${dy}px)`;
                 }, { passive: false });
 
-                const finishDrag = (e) => {
+                const finishDrag = (e, cancelled) => {
                     if (!dragging) return;
                     dragging = false;
 
@@ -840,19 +882,20 @@
                     const movedEnough =
                         (dirX !== 0 && Math.abs(dx) >= THRESHOLD && Math.sign(dx) === Math.sign(dirX)) ||
                         (dirY !== 0 && Math.abs(dy) >= THRESHOLD && Math.sign(dy) === Math.sign(dirY));
+                    const isTap = Math.abs(dx) < TAP_LIMIT && Math.abs(dy) < TAP_LIMIT;
 
                     // Resetuj vizuální polohu před případným překreslením
                     tile.style.transform = '';
                     tile.style.zIndex = '';
                     tile.style.transition = '';
 
-                    if (movedEnough) {
+                    if (!cancelled && (movedEnough || isTap)) {
                         this.makeMove(row, col);
                     }
                 };
 
-                tile.addEventListener('touchend', finishDrag, { passive: false });
-                tile.addEventListener('touchcancel', finishDrag, { passive: false });
+                tile.addEventListener('touchend', (e) => finishDrag(e, false), { passive: false });
+                tile.addEventListener('touchcancel', (e) => finishDrag(e, true), { passive: false });
             }
 
             isValidMove(row, col) {
@@ -864,54 +907,58 @@
             makeMove(row, col) {
                 if (!this.isValidMove(row, col)) return false;
                 
+                const target = { ...this.emptyPos };
                 const letter = this.currentState[row][col];
                 this.currentState[row][col] = '';
-                this.currentState[this.emptyPos.row][this.emptyPos.col] = letter;
-                
+                this.currentState[target.row][target.col] = letter;
+
                 this.emptyPos = { row, col };
                 this.moveCount++;
-                
-                this.animateMove(row, col);
+
+                // Překreslit hned: dřívější zpožděné překreslení (200 ms) vracelo dlaždici
+                // po tažení prstem na chvíli zpátky a mohlo smazat odpočítávání nové hry
+                this.renderGrid();
+                this.animateTile(target.row, target.col);
                 this.updateDisplay();
-                
+
                 if (this.isSolved()) {
                     this.handleVictory();
                 }
-                
+
                 return true;
             }
 
-            animateMove(fromRow, fromCol) {
-                const fromTile = document.querySelector(`[data-row="${fromRow}"][data-col="${fromCol}"]`);
-                
-                if (fromTile) {
-                    fromTile.classList.add('moving');
-                    setTimeout(() => {
-                        fromTile.classList.remove('moving');
-                        this.renderGrid();
-                    }, 200);
-                }
+            animateTile(row, col) {
+                const tile = document.querySelector(`.puzzle-tile[data-row="${row}"][data-col="${col}"]`);
+                if (tile) tile.classList.add('moving');
+            }
+
+            wait(ms) {
+                return new Promise(resolve => setTimeout(resolve, ms));
             }
 
             async startCountdown() {
+                // Každé odpočítávání má své číslo. Když hráč během něj klikne na Nová hra,
+                // starší odpočítávání skončí a nespustí hru (a druhý časovač) předčasně.
+                const countdownId = ++this.countdownId;
                 this.isGameActive = false;
                 this.updateGameStatus('playing');
-                
+
                 const grid = document.getElementById('puzzleGrid');
                 const overlay = document.createElement('div');
                 overlay.className = 'countdown-overlay';
-                
-                grid.style.position = 'relative';
                 grid.appendChild(overlay);
-                
+
                 for (let i = 3; i >= 1; i--) {
                     overlay.textContent = i;
-                    await new Promise(resolve => setTimeout(resolve, 1000));
+                    await this.wait(1000);
+                    if (countdownId !== this.countdownId) return;
                 }
-                
+
                 overlay.textContent = 'START!';
-                await new Promise(resolve => setTimeout(resolve, 500));
-                
+                await this.wait(500);
+                if (countdownId !== this.countdownId) return;
+
                 overlay.remove();
                 this.startGame();
             }
@@ -924,6 +971,7 @@
             }
 
             startTimer() {
+                clearInterval(this.timerInterval); // nikdy nenechat běžet dva časovače
                 this.timerInterval = setInterval(() => {
                     if (this.isGameActive) {
                         this.updateTimeDisplay();
@@ -933,13 +981,8 @@
 
             updateTimeDisplay() {
                 if (!this.startTime) return;
-                
                 const elapsed = Math.floor((Date.now() - this.startTime) / 1000);
-                const minutes = Math.floor(elapsed / 60);
-                const seconds = elapsed % 60;
-                
-                document.getElementById('timeDisplay').textContent = 
-                    `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                document.getElementById('timeDisplay').textContent = this.formatTime(elapsed);
             }
 
             updateDisplay() {
@@ -977,20 +1020,23 @@
                 clearInterval(this.timerInterval);
                 this.updateGameStatus('solved');
                 
+                // Zobrazený čas musí přesně odpovídat odeslanému – ukazatel se jinak
+                // aktualizuje jen jednou za sekundu a mohl o sekundu zaostávat
                 const timeSeconds = Math.floor((Date.now() - this.startTime) / 1000);
-                
+                const timeStr = this.formatTime(timeSeconds);
+
+                document.getElementById('timeDisplay').textContent = timeStr;
                 document.getElementById('finalMoves').textContent = this.moveCount;
-                document.getElementById('finalTime').textContent = document.getElementById('timeDisplay').textContent;
+                document.getElementById('finalTime').textContent = timeStr;
                 document.getElementById('resultsModal').classList.add('show');
-                
+
                 this.lastResult = {
                     moves: this.moveCount,
                     time: timeSeconds
                 };
 
                 // Naplnění sdílecích odkazů aktuálním výsledkem
-                const timeStr = document.getElementById('timeDisplay').textContent;
-                const shareText = `Vyřešeno! Dnešní slovo na Písmenka_ za ${this.moveCount} tahů a ${timeStr}. Dokážeš to líp? 👉`;
+                const shareText = `Vyřešeno! Dnešní slovo na Písmenka_ za ${this.formatMoves(this.moveCount)} a ${timeStr}. Dokážeš to líp? 👉`;
                 const shareUrl = 'https://pismenka.inspiruj.se';
 
                 document.getElementById('shareTwitter').href =
@@ -1057,8 +1103,8 @@
                             return `
                                 <div class="leaderboard-entry">
                                     <div class="leaderboard-rank ${rankClass}">${entry.rank}.</div>
-                                    <div class="leaderboard-name">${entry.player_name}</div>
-                                    <div class="leaderboard-moves">${entry.moves} tahů</div>
+                                    <div class="leaderboard-name">${escapeHtml(entry.player_name)}</div>
+                                    <div class="leaderboard-moves">${this.formatMoves(entry.moves)}</div>
                                     <div class="leaderboard-time">${this.formatTime(entry.time)}</div>
                                 </div>
                             `;
@@ -1086,19 +1132,11 @@
                 return `${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
             }
 
-            formatDate(dateString) {
-                const date = new Date(dateString);
-                const today = new Date();
-                
-                if (date.toDateString() === today.toDateString()) {
-                    return 'Dnes';
-                }
-                
-                return date.toLocaleDateString('cs-CZ', { 
-                    weekday: 'long',
-                    day: 'numeric',
-                    month: 'long'
-                });
+            // Česká množná čísla: 1 tah, 2–4 tahy, 5+ tahů
+            formatMoves(count) {
+                if (count === 1) return '1 tah';
+                if (count >= 2 && count <= 4) return `${count} tahy`;
+                return `${count} tahů`;
             }
 
             showError(message) {
@@ -1110,10 +1148,19 @@
             }
         }
 
+        // Jména hráčů vkládáme do HTML – bez escapování by šlo do žebříčku podstrčit skript
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = String(text);
+            return div.innerHTML;
+        }
+
         // Global functions
         function startNewGame() {
-            // Ochrana proti volání bez načteného slova
-            if (!game.currentWord) {
+            // Slovo ještě není načtené, nebo mezitím začal nový den (server počítá datum v UTC):
+            // načteme dnešní slovo, jinak by server odeslaný výsledek odmítl
+            const todayUtc = new Date().toISOString().split('T')[0];
+            if (!game.currentWord || game.wordDate !== todayUtc) {
                 game.loadTodaysWord();
                 return;
             }
@@ -1150,19 +1197,6 @@
         let game;
         document.addEventListener('DOMContentLoaded', () => {
             game = new CompetitivePuzzle();
-        });
-
-        // Handle window focus/blur for timer
-        document.addEventListener('visibilitychange', () => {
-            if (document.hidden) {
-                if (game && game.timerInterval) {
-                    clearInterval(game.timerInterval);
-                }
-            } else {
-                if (game && game.isGameActive) {
-                    game.startTimer();
-                }
-            }
         });
     </script>
 </body>
