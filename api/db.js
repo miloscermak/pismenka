@@ -25,14 +25,20 @@ try {
 
 // Helper: Redis operace s timeoutem (5s), při selhání vrátí fallback
 async function withTimeout(promise, fallback, timeoutMs = 5000) {
+  let timer;
   try {
     return await Promise.race([
       promise,
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Redis timeout')), timeoutMs))
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Redis timeout')), timeoutMs);
+      })
     ]);
   } catch (error) {
     console.error('Redis operation failed:', error.message);
     return fallback;
+  } finally {
+    // Jinak by po každém dotazu zůstal viset 5s časovač
+    clearTimeout(timer);
   }
 }
 
@@ -65,7 +71,8 @@ export class GameDB {
   // Results methods
   static async getResults() {
     if (useRedis) {
-      const results = await withTimeout(redis.get('results'), memoryStore.results);
+      // Kopie, ne odkaz – addResult by jinak při výpadku Redisu zapsal výsledek do paměti dvakrát
+      const results = await withTimeout(redis.get('results'), [...memoryStore.results]);
       return Array.isArray(results) ? results : [];
     }
     return memoryStore.results;
@@ -97,7 +104,7 @@ export class GameDB {
   // Archive methods
   static async getArchive() {
     if (useRedis) {
-      const archive = await withTimeout(redis.get('archive'), memoryStore.archive);
+      const archive = await withTimeout(redis.get('archive'), [...memoryStore.archive]);
       return Array.isArray(archive) ? archive : [];
     }
     return memoryStore.archive;
