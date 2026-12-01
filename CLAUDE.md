@@ -7,7 +7,7 @@ Denní slovní hra typu "osmička" (sliding puzzle 3x3) s českými 8-písmenný
 - **Frontend:** Vanilla HTML + CSS + JS (vše v `public/index.html`, 1 soubor)
 - **Backend:** Netlify Function `netlify/functions/game.mjs` → logika v `lib/game.js`
 - **Databáze:** Upstash Redis (REST API), s fallbackem na in-memory storage
-- **Deploy:** Netlify (z GitHubu). Vercel běží souběžně jen do přepnutí domény.
+- **Deploy:** Netlify, automaticky po pushi do větve `main` na GitHubu
 
 ## Struktura projektu
 ```
@@ -23,7 +23,6 @@ lib/
   db.js             # Databázová vrstva (Redis / in-memory fallback)
 netlify/functions/
   game.mjs          # Tenký adaptér: Request → lib/game.js → Response, cesta /api/game
-api/                # DOČASNÉ: Vercel adaptér + vercel.json – smazat po přepnutí DNS
 ```
 
 ## API (`/api/game`, parametr `action`)

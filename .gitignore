@@ -4,10 +4,9 @@
 # Node
 node_modules/
 
-# Lokální tajné údaje a Vercel CLI
+# Lokální tajné údaje
 .env
 .env.local
-.vercel/
 
 # Local Netlify folder
 .netlify
