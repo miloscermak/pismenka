@@ -1,59 +1,71 @@
 # Písmenka – Word Sliding Puzzle
 
 ## Co to je
-Denní slovní hra typu "osmička" (sliding puzzle 3x3) s českými 8-písmenný slovy. Všichni hráči řeší každý den stejné slovo. Výsledky se zapisují do žebříčku.
+Denní slovní hra typu "osmička" (sliding puzzle 3x3) s českými 8-písmennými slovy. Všichni hráči řeší každý den stejné slovo. Výsledky se zapisují do žebříčku.
 
 ## Tech stack
 - **Frontend:** Vanilla HTML + CSS + JS (vše v `public/index.html`, 1 soubor)
-- **Backend:** Node.js serverless funkce (Vercel Functions) v `api/`
+- **Backend:** Netlify Function `netlify/functions/game.mjs` → logika v `lib/game.js`
 - **Databáze:** Upstash Redis (REST API), s fallbackem na in-memory storage
-- **Deploy:** Aktuálně Vercel, plánovaný přesun na Netlify
+- **Deploy:** Netlify (z GitHubu). Vercel běží souběžně jen do přepnutí domény.
 
 ## Struktura projektu
 ```
-index.html          # Redirect na public/index.html
-vercel.json         # Vercel konfigurace
-package.json        # Závislosti (@upstash/redis)
+netlify.toml        # Netlify konfigurace (publish = public, funkce, hlavičky)
+package.json        # "type": "module", závislost @upstash/redis
 README.md           # Popis projektu (záměrně mimo public/, aby nebyl veřejně na webu)
 SETUP_DATABASE.md   # Návod na založení Upstash Redis
 public/             # Vše tady je veřejně dostupné na webu
-  index.html        # Hlavní hra (UI + game logic, ~1200 řádků)
-  admin.html        # Admin panel (nastavení slova, statistiky)
-api/                # Každý .js soubor tady je samostatný veřejný endpoint
-  game.js           # API handler – všechny endpointy
+  index.html        # Hlavní hra (UI + game logic)
+  admin.html        # Admin panel (statistiky, nastavení slova)
+lib/
+  game.js           # Herní logika API – nezávislá na hostingu
   db.js             # Databázová vrstva (Redis / in-memory fallback)
+netlify/functions/
+  game.mjs          # Tenký adaptér: Request → lib/game.js → Response, cesta /api/game
+api/                # DOČASNÉ: Vercel adaptér + vercel.json – smazat po přepnutí DNS
 ```
 
-## API endpointy
-- `GET /api/game?action=get_current_word` – aktuální slovo dne
-- `POST /api/game` action=submit_result – odeslání výsledku
-- `GET /api/game?action=get_leaderboard` – žebříček dne
-- `GET /api/game?action=get_archive` – archiv posledních 30 dnů
-- `GET /api/game?action=health_check` – health check
-- `POST /api/game` action=admin_set_word – nastavení nového slova (admin)
-- `POST /api/game` action=admin_get_stats – statistiky (admin, vyžaduje heslo)
+## API (`/api/game`, parametr `action`)
+- `GET start_game` – zamíchaná písmena + podepsaný lístek hry
+- `POST finish_game` – `token` + `moves` (pozice 0–8) → server přehraje tahy, změří čas, vrátí podepsaný výsledek
+- `POST submit_result` – `result_token` + `player_name` → uloží do žebříčku
+- `GET get_leaderboard` – top 10 pro dnešní slovo, každý hráč (jméno + IP) jen s nejlepším výsledkem
+- `GET health_check` – stav API a databáze
+- `POST admin_get_stats`, `POST admin_set_word` – vyžadují `admin_password`
 
 ## Herní mechanika
-- Slovník 56 českých 8-písmenných slov (hardcoded v `api/game.js`)
-- Denní slovo se vybírá deterministicky podle data (UTC): `parseInt(YYYYMMDD) % words.length`
-- Slovo nastavené adminem platí do konce dne (UTC), pak se vrací automatické
-- Puzzle se generuje na frontendu, kontrola řešitelnosti pomocí počtu inverzí
-- Žebříček: jen výsledky pro aktuální slovo dne, řazení podle tahů, pak podle času
-- Anti-spam: max 10 odeslání na IP za den
+- Slovník 56 českých 8-písmenných slov (hardcoded v `lib/game.js`)
+- Den se počítá podle času Europe/Prague
+- Pořadí slov je zamíchané tajným klíčem (HMAC), každé slovo jednou za 56 dní
+- Slovo nastavené adminem platí do půlnoci; aktuální slovo je v Redisu (`current_game`)
+- Míchá server (vždy řešitelný stav), klient jen hraje a zapisuje tahy
+- Výsledek nejde podvrhnout: lístky jsou podepsané, tahy se přehrávají, čas měří server
+- Žebříček: řazení podle tahů, pak podle času
+- Anti-spam: max 30 uložených výsledků na IP za den
 - Jména hráčů se do HTML vkládají přes `escapeHtml()` – nikdy přímo
 
+## Redis klíče
+- `current_game` – `{ word, date, custom? }`
+- `results:YYYY-MM-DD` – seznam výsledků dne (RPUSH), TTL 45 dní
+- `used_game:<id>` – ochrana proti dvojímu uložení, TTL 2 dny
+- `submits:DATE:IP` – počítadlo pro anti-spam, TTL 2 dny
+- `stats:total_games` – celkový počet uložených her
+
 ## Env proměnné
-- `UPSTASH_REDIS_REST_URL` – URL Upstash Redis (volitelné)
-- `UPSTASH_REDIS_REST_TOKEN` – token Upstash Redis (volitelné)
-- `ADMIN_PASSWORD` – heslo pro admin panel (default: `PismenkaAdmin2024!`)
+- `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` – Redis; token je zároveň tajný klíč pro podpisy
+- `ADMIN_PASSWORD` – heslo do adminu; **bez něj je admin vypnutý**, žádné výchozí heslo
+- `GAME_SECRET` – volitelný vlastní klíč pro podpisy (jinak Upstash token)
+
+Pozor: změna Upstash tokenu nebo `GAME_SECRET` změní pořadí budoucích slov a zneplatní rozehrané hry.
 
 ## Lokální vývoj
 ```bash
 npm install
-npm run dev   # spustí Vercel CLI dev server
+npm run dev   # netlify dev → http://localhost:8888
 ```
 
 ## Poznámky
 - Frontend je celý v jednom HTML souboru (inline CSS + JS)
-- Admin panel: `/admin.html`
-- Při přesunu na Netlify bude potřeba přepsat serverless funkce z Vercel formátu na Netlify Functions
+- Admin panel: `/admin.html` (z hry na něj záměrně nevede odkaz)
+- Herní UI tyká

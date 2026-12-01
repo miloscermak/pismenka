@@ -20,10 +20,10 @@
    - `UPSTASH_REDIS_REST_URL`
    - `UPSTASH_REDIS_REST_TOKEN`
 
-### 4. Nastav proměnné ve Vercelu
-1. **Jdi do Vercel dashboardu**
+### 4. Nastav proměnné v Netlify
+1. **Jdi do Netlify dashboardu**
 2. **Vyber projekt "pismenka"**
-3. **Settings → Environment Variables**
+3. **Site configuration → Environment variables → Add a variable**
 4. **Přidej:**
    ```
    UPSTASH_REDIS_REST_URL = tvoje_url
@@ -33,12 +33,12 @@
 5. **Save**
 
 ### 5. Redeploy
-1. **Ve Vercelu: Deployments → tři tečky → Redeploy**
+1. **V Netlify: Deploys → Trigger deploy → Deploy site**
 2. **Nebo:** Push cokoliv do GitHubu
 
 ## ✅ Test
-- Otevři `tvuj-web.vercel.app/api/game?action=health_check`
-- V odpovědi by mělo být `"database": "Redis"`
+- Otevři `pismenka.inspiruj.se/api/game?action=health_check`
+- V odpovědi by mělo být `"database": "Redis"` a `"connected": true`
 
 ## 🔧 Fallback
 Pokud Redis nefunguje, hra automaticky použije memory storage (nefunkční mezi počítači).
@@ -46,7 +46,6 @@ Pokud Redis nefunguje, hra automaticky použije memory storage (nefunkční mezi
 ---
 
 **📊 Co Redis ukládá:**
-- ✅ Žebříček výsledků (perzistentní)
-- ✅ Aktuální slovo dne
-- ✅ Archiv předchozích dní
-- ✅ Statistiky
+- ✅ Výsledky každého dne (smažou se samy po 45 dnech)
+- ✅ Slovo dne
+- ✅ Počítadla pro statistiky a ochranu proti spamu

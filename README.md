@@ -11,36 +11,42 @@ Hra běží na [pismenka.inspiruj.se](https://pismenka.inspiruj.se).
 3. Písmeno na správném místě zezelená.
 4. Po složení slova odešleš výsledek do dnešního žebříčku.
 
-## Technologie
+Nové slovo začíná o půlnoci českého času.
+
+## Jak to funguje
 
 - **Frontend:** čisté HTML, CSS a JavaScript (`public/index.html`, `public/admin.html`)
-- **Backend:** jedna serverless funkce na Vercelu (`api/game.js`)
-- **Databáze:** Upstash Redis (`api/db.js`). Bez přístupových údajů běží hra jen v paměti a data se mezi instancemi funkce ani po restartu nezachovají.
+- **Backend:** Netlify Function `netlify/functions/game.mjs`, herní logika je v `lib/game.js`
+- **Databáze:** Upstash Redis (`lib/db.js`). Bez přístupových údajů běží hra jen v paměti a data se nezachovají.
 
-## Nastavení
+Výsledky nejde jednoduše podvrhnout. Zamíchaná písmena vydá server spolu s podepsaným „lístkem“ hry. Po složení prohlížeč pošle seznam tahů, server je přehraje, ověří, že vedou ke složenému slovu, a sám změří čas.
 
-Proměnné prostředí (ve Vercelu: Settings → Environment Variables):
+## Nastavení na Netlify
+
+Proměnné prostředí (Site configuration → Environment variables):
 
 | Proměnná | K čemu |
 |---|---|
 | `UPSTASH_REDIS_REST_URL` | adresa databáze Upstash |
-| `UPSTASH_REDIS_REST_TOKEN` | přístupový token k databázi |
-| `ADMIN_PASSWORD` | heslo do admin panelu |
+| `UPSTASH_REDIS_REST_TOKEN` | přístupový token k databázi, slouží i k podepisování her |
+| `ADMIN_PASSWORD` | heslo do admin panelu; bez něj je admin vypnutý |
 
 Založení databáze krok za krokem popisuje [SETUP_DATABASE.md](SETUP_DATABASE.md).
 
 ## Lokální vývoj
+
+Potřebuješ [Netlify CLI](https://docs.netlify.com/cli/get-started/).
 
 ```bash
 npm install
 npm run dev
 ```
 
-`npm run dev` spouští `vercel dev`, takže je potřeba Vercel CLI.
+Hra pak běží na `http://localhost:8888`. Proměnné prostředí si můžeš dát do souboru `.env` (vzor je v `.env.example`).
 
 ## Admin panel
 
-Běží na `/admin.html`. Ukazuje statistiky a dnešní žebříček a umí nastavit vlastní slovo na zbytek dne. Den se počítá v UTC. Po změně slova začíná žebříček od nuly.
+Běží na `/admin.html` a v patičce hry na něj záměrně nevede odkaz. Ukazuje dnešní slovo, počet hráčů a her a dnešní žebříček. Umí nastavit vlastní slovo do půlnoci. Po změně slova začíná žebříček od nuly.
 
 ## API
 
@@ -48,12 +54,16 @@ Všechno jde přes `/api/game`, akce se volí parametrem `action`:
 
 | Akce | Metoda | Co dělá |
 |---|---|---|
-| `get_current_word` | GET | vrátí dnešní slovo |
-| `get_leaderboard` | GET | top 10 pro dnešní slovo |
-| `get_archive` | GET | archiv posledních 30 dní |
+| `start_game` | GET | zamíchaná písmena, slovo a podepsaný lístek hry |
+| `finish_game` | POST | ověří tahy (`token`, `moves`) a vrátí podepsaný výsledek |
+| `submit_result` | POST | uloží výsledek (`result_token`, `player_name`) |
+| `get_leaderboard` | GET | top 10 pro dnešní slovo, každý hráč jednou |
 | `health_check` | GET | stav API a databáze |
-| `submit_result` | POST | uloží výsledek (`word`, `moves`, `time`, `player_name`) |
 | `admin_get_stats` | POST | statistiky (`admin_password`) |
-| `admin_set_word` | POST | nastaví nové slovo (`admin_password`, `word`) |
+| `admin_set_word` | POST | nastaví nové slovo do půlnoci (`admin_password`, `word`) |
 
-Jedna IP adresa může za den odeslat nejvýš 10 výsledků.
+Z jedné IP adresy jde za den uložit nejvýš 30 výsledků.
+
+## Licence
+
+MIT, viz [LICENSE](LICENSE).
