@@ -281,12 +281,12 @@
                     <div id="todayWordLabel" class="stats-label">Dnešní slovo</div>
                 </div>
                 <div class="stats-card">
-                    <div id="todayPlayers" class="stats-value">-</div>
-                    <div class="stats-label">Dnes hráčů</div>
+                    <div id="todayStarted" class="stats-value">-</div>
+                    <div class="stats-label">Dnes začalo hrát</div>
                 </div>
                 <div class="stats-card">
-                    <div id="todayGames" class="stats-value">-</div>
-                    <div class="stats-label">Dnes her</div>
+                    <div id="todayResults" class="stats-value">-</div>
+                    <div class="stats-label">Dnes v žebříčku</div>
                 </div>
                 <div class="stats-card">
                     <div id="totalGames" class="stats-value">-</div>
@@ -371,8 +371,8 @@
                     document.getElementById('todayWord').textContent = data.word;
                     document.getElementById('todayWordLabel').textContent =
                         data.word_is_custom ? 'Dnešní slovo (nastavené ručně)' : 'Dnešní slovo';
-                    document.getElementById('todayPlayers').textContent = data.today_players;
-                    document.getElementById('todayGames').textContent = data.today_games;
+                    document.getElementById('todayStarted').textContent = data.today_started;
+                    document.getElementById('todayResults').textContent = data.today_results;
                     document.getElementById('totalGames').textContent = data.total_games;
                 }
             })

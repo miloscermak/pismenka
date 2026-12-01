@@ -1,17 +1,17 @@
 # Písmenka_
 
-Denní slovní hlavolam. Osmipísmenné české slovo je zamíchané v mřížce 3 × 3 s jedním prázdným polem. Všichni hráči řeší každý den stejné slovo a v žebříčku vyhrává ten, kdo ho složí na nejméně tahů. Při shodě rozhoduje čas.
+Denní slovní hlavolam. Osmipísmenné české slovo je zamíchané v mřížce 3 × 3 s jedním prázdným polem. Všichni hráči řeší každý den stejné slovo ve stejném zamíchání a v žebříčku vyhrává ten, kdo ho složí na nejméně tahů. Při shodě rozhoduje čas.
 
 Hra běží na [pismenka.inspiruj.se](https://pismenka.inspiruj.se).
 
 ## Jak hrát
 
-1. Po odpočítávání 3–2–1 se spustí čas.
+1. Klikneš na Začít, po odpočítávání 3–2–1 se spustí čas.
 2. Písmeno vedle prázdného pole posuneš kliknutím, klepnutím, tažením prstem nebo šipkami.
 3. Písmeno na správném místě zezelená.
 4. Po složení slova odešleš výsledek do dnešního žebříčku.
 
-Nové slovo začíná o půlnoci českého času.
+Soutěžní hra je jedna denně. Když stránku zavřeš a vrátíš se, pokračuješ v rozehrané hře a čas mezitím běží. Po dohrání můžeš trénovat s náhodným zamícháním, to se do žebříčku nepočítá. Nové slovo začíná o půlnoci českého času.
 
 ## Jak to funguje
 
@@ -19,7 +19,7 @@ Nové slovo začíná o půlnoci českého času.
 - **Backend:** Netlify Function `netlify/functions/game.mjs`, herní logika je v `lib/game.js`
 - **Databáze:** Upstash Redis (`lib/db.js`). Bez přístupových údajů běží hra jen v paměti a data se nezachovají.
 
-Výsledky nejde jednoduše podvrhnout. Zamíchaná písmena vydá server spolu s podepsaným „lístkem“ hry. Po složení prohlížeč pošle seznam tahů, server je přehraje, ověří, že vedou ke složenému slovu, a sám změří čas.
+Výsledky nejde jednoduše podvrhnout. Zamíchaná písmena vydá server spolu s podepsaným „lístkem“ hry. Po složení prohlížeč pošle seznam tahů, server je přehraje, ověří, že vedou ke složenému slovu, a sám změří čas. Hráče server rozlišuje podle náhodného ID uloženého v prohlížeči. Kdo ho smaže nebo přejde do jiného prohlížeče, dostane novou hru; bez přihlašování to jinak nejde.
 
 ## Nastavení na Netlify
 
@@ -54,10 +54,10 @@ Všechno jde přes `/api/game`, akce se volí parametrem `action`:
 
 | Akce | Metoda | Co dělá |
 |---|---|---|
-| `start_game` | GET | zamíchaná písmena, slovo a podepsaný lístek hry |
+| `start_game` | GET | soutěžní hra hráče (`player`), nebo trénink (`practice=1`) |
 | `finish_game` | POST | ověří tahy (`token`, `moves`) a vrátí podepsaný výsledek |
 | `submit_result` | POST | uloží výsledek (`result_token`, `player_name`) |
-| `get_leaderboard` | GET | top 10 pro dnešní slovo, každý hráč jednou |
+| `get_leaderboard` | GET | top 10 pro dnešní slovo |
 | `health_check` | GET | stav API a databáze |
 | `admin_get_stats` | POST | statistiky (`admin_password`) |
 | `admin_set_word` | POST | nastaví nové slovo do půlnoci (`admin_password`, `word`) |

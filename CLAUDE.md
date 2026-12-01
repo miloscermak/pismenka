@@ -27,10 +27,11 @@ api/                # DOČASNÉ: Vercel adaptér + vercel.json – smazat po př
 ```
 
 ## API (`/api/game`, parametr `action`)
-- `GET start_game` – zamíchaná písmena + podepsaný lístek hry
+- `GET start_game&player=<id>` – soutěžní hra hráče (stejná po celý den, `resumed`, `elapsed`, `submitted`)
+- `GET start_game&practice=1` – trénink: náhodné zamíchání, bez lístku, nic se neukládá
 - `POST finish_game` – `token` + `moves` (pozice 0–8) → server přehraje tahy, změří čas, vrátí podepsaný výsledek
 - `POST submit_result` – `result_token` + `player_name` → uloží do žebříčku
-- `GET get_leaderboard` – top 10 pro dnešní slovo, každý hráč (jméno + IP) jen s nejlepším výsledkem
+- `GET get_leaderboard` – top 10 pro dnešní slovo (jeden výsledek = jeden hráč)
 - `GET health_check` – stav API a databáze
 - `POST admin_get_stats`, `POST admin_set_word` – vyžadují `admin_password`
 
@@ -39,6 +40,11 @@ api/                # DOČASNÉ: Vercel adaptér + vercel.json – smazat po př
 - Den se počítá podle času Europe/Prague
 - Pořadí slov je zamíchané tajným klíčem (HMAC), každé slovo jednou za 56 dní
 - Slovo nastavené adminem platí do půlnoci; aktuální slovo je v Redisu (`current_game`)
+- Jedno zamíchání na den pro všechny (deterministicky z data + slova + tajného klíče)
+- Jedna soutěžní hra na hráče a den; hráč = náhodné ID v localStorage (`pismenka_player_id`)
+- Po obnovení stránky hra pokračuje: server vrátí tutéž hru, tahy si pamatuje prohlížeč (`pismenka_ranked_game`), čas běží od prvního startu
+- Písmena se ukážou až po kliknutí na Začít (aby si je nikdo neprohlédl před startem času)
+- Po dohrání trénink s náhodným zamícháním, mimo žebříček
 - Míchá server (vždy řešitelný stav), klient jen hraje a zapisuje tahy
 - Výsledek nejde podvrhnout: lístky jsou podepsané, tahy se přehrávají, čas měří server
 - Žebříček: řazení podle tahů, pak podle času
@@ -47,6 +53,8 @@ api/                # DOČASNÉ: Vercel adaptér + vercel.json – smazat po př
 
 ## Redis klíče
 - `current_game` – `{ word, date, custom? }`
+- `player_game:DATE:ID` – soutěžní hra hráče `{ token }`, TTL 2 dny
+- `stats:started:DATE` – počet začatých soutěžních her, TTL 45 dní
 - `results:YYYY-MM-DD` – seznam výsledků dne (RPUSH), TTL 45 dní
 - `used_game:<id>` – ochrana proti dvojímu uložení, TTL 2 dny
 - `submits:DATE:IP` – počítadlo pro anti-spam, TTL 2 dny

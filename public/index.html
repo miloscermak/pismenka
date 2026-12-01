@@ -482,6 +482,48 @@
             font-weight: 600;
         }
 
+        /* Úvodní obrazovka: písmena se ukážou až po startu, aby si je nikdo nemohl prohlédnout předem */
+        .start-overlay {
+            animation: none;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .start-button {
+            padding: 14px 32px;
+            border: none;
+            border-radius: 30px;
+            background: white;
+            color: #5a4fcf;
+            font-size: 0.4em;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+
+        .start-hint {
+            font-size: 0.22em;
+            font-weight: 400;
+            opacity: 0.9;
+        }
+
+        .btn-link {
+            display: block;
+            margin: 12px auto 0;
+            background: none;
+            border: none;
+            color: white;
+            text-decoration: underline;
+            font-size: 0.9em;
+            cursor: pointer;
+            opacity: 0.85;
+        }
+
+        .result-note {
+            margin-bottom: 15px;
+            opacity: 0.9;
+        }
+
         .btn:disabled {
             opacity: 0.6;
             cursor: default;
@@ -526,6 +568,7 @@
 
     <div class="instructions">
         Najdi slovo ve čtverci a srovnej písmena. Posouvají se kliknutím nebo dotykem na písmeno, které přesouváš a vedle kterého je prázdný čtvereček. Případně šipkami. Nápověda: Když je písmeno na správné pozici, čtvereček zezelená.
+        Do žebříčku se počítá jen první hra dne a čas jí běží, i když stránku zavřeš. Pak můžeš trénovat.
     </div>
 
     <div class="stats-bar">
@@ -545,7 +588,7 @@
         <div id="gameStatus" class="status playing">Připraveno</div>
         
         <div class="controls">
-            <button onclick="startNewGame()" class="btn btn-primary">🎲 Nová hra</button>
+            <button id="newGameButton" onclick="startPractice()" class="btn btn-primary" hidden>🎲 Hrát pro zábavu</button>
             <button onclick="toggleLeaderboard()" class="btn btn-success">🏆 Žebříček</button>
         </div>
     </div>
@@ -583,12 +626,21 @@
             
             <div id="resultError" class="result-error" hidden></div>
 
-            <div class="player-name-form">
-                <input type="text" id="playerName" class="player-name-input" placeholder="Tvoje jméno" maxlength="20">
-                <button id="submitButton" onclick="submitResult()" class="btn btn-success" style="width: 100%;">Odeslat výsledek</button>
+            <!-- Soutěžní hra: odeslání do žebříčku -->
+            <div id="rankedResult">
+                <div class="player-name-form">
+                    <input type="text" id="playerName" class="player-name-input" placeholder="Tvoje jméno" maxlength="20">
+                    <button id="submitButton" onclick="submitResult()" class="btn btn-success" style="width: 100%;">Odeslat výsledek</button>
+                </div>
+                <button onclick="closeResults()" class="btn-link">Neodesílat</button>
             </div>
 
-            <button onclick="playAgain()" class="btn btn-primary">Hrát znovu</button>
+            <!-- Trénink: jen výsledek, nic se neukládá -->
+            <div id="practiceResult" hidden>
+                <p class="result-note">Tréninková hra se do žebříčku nepočítá.</p>
+                <button onclick="startPractice()" class="btn btn-primary">Hrát znovu</button>
+                <button onclick="closeResults()" class="btn-link">Zavřít</button>
+            </div>
         </div>
     </div>
 
@@ -620,7 +672,8 @@
                 this.emptyPos = { row: 2, col: 2 };
                 this.moveCount = 0;
                 this.moveLog = [];        // pozice posunutých dlaždic – server podle nich ověří řešení
-                this.gameToken = null;    // podepsaná hra od serveru
+                this.gameToken = null;    // podepsaná soutěžní hra od serveru
+                this.gameId = null;
                 this.resultToken = null;  // podepsaný výsledek, čeká na odeslání se jménem
                 this.startTime = null;
                 this.timerInterval = null;
@@ -628,15 +681,24 @@
                 this.isLoading = false;
                 this.roundId = 0;         // číslo hry – odpovědi ke starší hře se zahodí
                 this.countdownId = 0;
+                // ready = čeká na start, ranked = soutěžní hra, done = dnes odehráno, practice = trénink
+                this.mode = 'ready';
 
                 this.bindEvents();
-                this.startRound();
+
+                // Rozehraná nebo dohraná dnešní hra? Rovnou na ni navážeme. Jinak úvodní obrazovka.
+                const saved = loadRankedGame();
+                if (saved && saved.date === todayInPrague()) {
+                    this.startRound('ranked');
+                } else {
+                    this.showReady();
+                }
             }
 
             // Volání API: vrátí data, nebo vyhodí chybu se srozumitelnou zprávou
             async request(params) {
                 const isGet = params.action === 'start_game' || params.action === 'get_leaderboard';
-                const url = isGet ? `${this.apiUrl}?action=${params.action}` : this.apiUrl;
+                const url = isGet ? `${this.apiUrl}?${new URLSearchParams(params)}` : this.apiUrl;
                 const options = isGet ? {} : {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -655,9 +717,27 @@
                 return data;
             }
 
-            // Nová hra: zamíchaná písmena i "lístek" hry vydá server. Funguje to
-            // i přes půlnoc – server vždy vrátí slovo platné pro dnešek.
-            async startRound() {
+            // Úvodní obrazovka – písmena se ukážou až po kliknutí na Začít
+            showReady() {
+                this.mode = 'ready';
+                this.goalState = this.toGrid(Array(9).fill(''));
+                this.currentState = this.toGrid(Array(9).fill(''));
+                this.renderGrid();
+
+                const overlay = document.createElement('div');
+                overlay.className = 'countdown-overlay start-overlay';
+                overlay.innerHTML = `
+                    <button class="start-button" onclick="startTodaysGame()">▶ Začít</button>
+                    <span class="start-hint">Čas se spustí po odpočítávání</span>`;
+                document.getElementById('puzzleGrid').appendChild(overlay);
+
+                this.setStatus('playing', 'Dnešní slovo čeká');
+                this.updateControls();
+            }
+
+            // Spustí soutěžní hru (ranked) nebo trénink (practice). Soutěžní hru vydá
+            // server jednou za den – při dalším otevření vrátí tutéž, i s během času.
+            async startRound(mode) {
                 if (this.isLoading) return;
                 this.isLoading = true;
                 const roundId = ++this.roundId;
@@ -666,11 +746,16 @@
                 clearInterval(this.timerInterval);
 
                 try {
-                    const data = await this.request({ action: 'start_game' });
+                    const params = mode === 'practice'
+                        ? { action: 'start_game', practice: '1' }
+                        : { action: 'start_game', player: getPlayerId() };
+                    const data = await this.request(params);
                     if (roundId !== this.roundId) return;
 
+                    this.mode = mode;
                     this.currentWord = data.word;
-                    this.gameToken = data.token;
+                    this.gameToken = data.token || null;
+                    this.gameId = data.game_id || null;
                     this.resultToken = null;
                     this.goalState = this.toGrid([...data.word, '']);
                     this.currentState = this.toGrid(data.tiles);
@@ -680,6 +765,31 @@
                     this.startTime = null;
                     document.getElementById('timeDisplay').textContent = '00:00';
 
+                    if (mode === 'ranked') {
+                        if (data.submitted) {
+                            this.showRankedDone();
+                            return;
+                        }
+
+                        // Obnovit rozehranou pozici (tahy si pamatuje prohlížeč)
+                        const saved = loadRankedGame();
+                        if (saved && saved.id === data.game_id) {
+                            this.replayMoves(saved.moves);
+                        } else {
+                            saveRankedGame({ date: data.date, id: data.game_id, moves: [] });
+                        }
+
+                        if (data.resumed) {
+                            // Hra už běží – žádné odpočítávání, čas pokračuje
+                            this.renderGrid();
+                            this.updateDisplay();
+                            this.startGame(Date.now() - data.elapsed * 1000);
+                            if (this.isSolved()) this.handleVictory();
+                            return;
+                        }
+                    }
+
+                    this.updateControls();
                     this.renderGrid();
                     this.updateDisplay();
                     this.startCountdown();
@@ -688,6 +798,45 @@
                 } finally {
                     this.isLoading = false;
                 }
+            }
+
+            // Přehraje uložené tahy (po obnovení stránky); u prvního neplatného přestane
+            replayMoves(moves) {
+                for (const position of moves) {
+                    const row = Math.floor(position / 3);
+                    const col = position % 3;
+                    if (!this.isValidMove(row, col)) break;
+                    this.applyMove(row, col);
+                }
+            }
+
+            // Dnešní soutěžní hra je odehraná: ukážeme složené slovo a žebříček
+            showRankedDone() {
+                this.mode = 'done';
+                this.isGameActive = false;
+                clearInterval(this.timerInterval);
+                if (this.currentWord) {
+                    this.currentState = this.toGrid([...this.currentWord, '']);
+                    this.findEmptyPosition();
+                    this.renderGrid();
+                }
+                this.setStatus('solved', 'Dnešní hra je za tebou ✓');
+                this.updateControls();
+                this.loadLeaderboard();
+                this.showLeaderboard();
+            }
+
+            // Tlačítko pro trénink je vidět jen po dohrání soutěžní hry
+            updateControls() {
+                const button = document.getElementById('newGameButton');
+                button.hidden = this.mode !== 'done' && this.mode !== 'practice';
+                button.textContent = this.mode === 'practice' ? '🎲 Nová tréninková hra' : '🎲 Hrát pro zábavu';
+            }
+
+            setStatus(className, text) {
+                const statusElement = document.getElementById('gameStatus');
+                statusElement.className = `status ${className}`;
+                statusElement.textContent = text;
             }
 
             // Ploché pole 9 políček → mřížka 3×3
@@ -858,17 +1007,26 @@
                 return (rowDiff === 1 && colDiff === 0) || (rowDiff === 0 && colDiff === 1);
             }
 
-            makeMove(row, col) {
-                if (!this.isValidMove(row, col)) return false;
-                
+            // Posune dlaždici do mezery a zapíše tah (bez překreslení)
+            applyMove(row, col) {
                 const target = { ...this.emptyPos };
-                const letter = this.currentState[row][col];
+                this.currentState[target.row][target.col] = this.currentState[row][col];
                 this.currentState[row][col] = '';
-                this.currentState[target.row][target.col] = letter;
-
                 this.emptyPos = { row, col };
                 this.moveCount++;
                 this.moveLog.push(row * 3 + col);
+                return target;
+            }
+
+            makeMove(row, col) {
+                if (!this.isValidMove(row, col)) return false;
+
+                const target = this.applyMove(row, col);
+
+                // Tahy soutěžní hry si pamatujeme, aby šlo po obnovení stránky pokračovat
+                if (this.mode === 'ranked') {
+                    saveRankedGame({ date: todayInPrague(), id: this.gameId, moves: this.moveLog });
+                }
 
                 // Překreslit hned: dřívější zpožděné překreslení (200 ms) vracelo dlaždici
                 // po tažení prstem na chvíli zpátky a mohlo smazat odpočítávání nové hry
@@ -918,10 +1076,13 @@
                 this.startGame();
             }
 
-            startGame() {
+            // startTime se liší od "teď", když navazujeme na rozehranou hru
+            startGame(startTime = Date.now()) {
                 this.isGameActive = true;
-                this.startTime = Date.now();
+                this.startTime = startTime;
                 this.updateGameStatus('playing');
+                this.updateControls();
+                this.updateTimeDisplay();
                 this.startTimer();
             }
 
@@ -946,16 +1107,11 @@
             }
 
             updateGameStatus(status) {
-                const statusElement = document.getElementById('gameStatus');
-                statusElement.className = `status ${status}`;
-                
-                switch(status) {
-                    case 'playing':
-                        statusElement.textContent = 'Hra probíhá';
-                        break;
-                    case 'solved':
-                        statusElement.textContent = 'Vyřešeno!';
-                        break;
+                const practice = this.mode === 'practice';
+                if (status === 'playing') {
+                    this.setStatus('playing', practice ? 'Trénink – mimo žebříček' : 'Hra probíhá');
+                } else if (status === 'solved') {
+                    this.setStatus('solved', 'Vyřešeno!');
                 }
             }
 
@@ -979,6 +1135,16 @@
                 // Než server výsledek potvrdí, ukazujeme čas z prohlížeče
                 this.showResult(this.moveCount, Math.floor((Date.now() - this.startTime) / 1000));
                 this.setResultError('');
+
+                const isRanked = this.mode === 'ranked';
+                document.getElementById('rankedResult').hidden = !isRanked;
+                document.getElementById('practiceResult').hidden = isRanked;
+                if (!isRanked) {
+                    // Trénink se nikam neposílá
+                    document.getElementById('resultsModal').classList.add('show');
+                    return;
+                }
+
                 const button = document.getElementById('submitButton');
                 button.disabled = true;
                 button.textContent = 'Ověřuji…';
@@ -1042,7 +1208,7 @@
                     });
                     this.resultToken = null;
                     document.getElementById('resultsModal').classList.remove('show');
-                    this.loadLeaderboard();
+                    this.showRankedDone();
                     document.getElementById('shareModal').classList.add('show');
                 } catch (error) {
                     this.setResultError(error.message);
@@ -1119,32 +1285,82 @@
             return div.innerHTML;
         }
 
-        // Jméno si pamatujeme v prohlížeči, ať ho hráč nemusí psát pokaždé
-        // (try/catch: v některých anonymních režimech je localStorage zakázané)
-        function loadPlayerName() {
+        // Údaje v prohlížeči (localStorage). try/catch: v některých anonymních
+        // režimech je zakázané – hra pak funguje, jen si nic nepamatuje.
+        function readStorage(key) {
             try {
-                return localStorage.getItem('pismenka_player_name') || '';
+                return localStorage.getItem(key);
             } catch {
-                return '';
+                return null;
             }
+        }
+
+        function writeStorage(key, value) {
+            try {
+                localStorage.setItem(key, value);
+            } catch {
+                // nevadí
+            }
+        }
+
+        // Jméno si pamatujeme, ať ho hráč nemusí psát pokaždé
+        function loadPlayerName() {
+            return readStorage('pismenka_player_name') || '';
         }
 
         function savePlayerName(name) {
+            writeStorage('pismenka_player_name', name);
+        }
+
+        // Náhodné ID prohlížeče – podle něj server pozná, že dnešní soutěžní hru už hráč začal
+        let fallbackPlayerId = null;
+        function getPlayerId() {
+            let id = readStorage('pismenka_player_id');
+            if (!id) {
+                id = crypto.randomUUID();
+                writeStorage('pismenka_player_id', id);
+                if (!readStorage('pismenka_player_id')) {
+                    // localStorage nefunguje – aspoň do zavření stránky držet stejné ID
+                    fallbackPlayerId = fallbackPlayerId || id;
+                    id = fallbackPlayerId;
+                }
+            }
+            return id;
+        }
+
+        // Rozehraná soutěžní hra: { date, id, moves }
+        function loadRankedGame() {
             try {
-                localStorage.setItem('pismenka_player_name', name);
+                return JSON.parse(readStorage('pismenka_ranked_game'));
             } catch {
-                // nevadí, jen si jméno nezapamatujeme
+                return null;
             }
         }
 
-        // Global functions
-        function startNewGame() {
-            game.startRound();
+        function saveRankedGame(record) {
+            writeStorage('pismenka_ranked_game', JSON.stringify(record));
         }
 
-        function playAgain() {
+        // Dnešní datum podle českého času (stejně jako na serveru)
+        function todayInPrague() {
+            return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague' }).format(new Date());
+        }
+
+        // Tlačítka
+        function startTodaysGame() {
+            game.startRound('ranked');
+        }
+
+        function startPractice() {
             document.getElementById('resultsModal').classList.remove('show');
-            game.startRound();
+            game.startRound('practice');
+        }
+
+        // Zavření výsledku bez odeslání. U soutěžní hry jde výsledek odeslat ještě
+        // po obnovení stránky – hra se načte jako dohraná a nabídne odeslání znovu.
+        function closeResults() {
+            document.getElementById('resultsModal').classList.remove('show');
+            if (game.mode === 'ranked') game.showRankedDone();
         }
 
         function toggleLeaderboard() {
