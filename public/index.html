@@ -5,6 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Písmenka_ - Denní výzva</title>
     <meta name="description" content="Denní puzzle hra - Všichni řeší stejné slovo!">
+    <!-- Náhled odkazu při sdílení na sociálních sítích -->
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://pismenka.inspiruj.se">
+    <meta property="og:title" content="Písmenka_ – denní slovní hlavolam">
+    <meta property="og:description" content="Srovnej zamíchaná písmena do slova. Každý den nové slovo, všichni hrají stejné. Kolik ti to zabere tahů?">
+    <meta property="og:locale" content="cs_CZ">
+    <meta name="twitter:card" content="summary">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
     <style>
         * {
@@ -466,16 +473,20 @@
             text-decoration: none;
         }
 
-        .platform-badge {
-            position: fixed;
-            bottom: 20px;
-            right: 20px;
-            background: rgba(0,0,0,0.7);
-            color: white;
-            padding: 8px 12px;
-            border-radius: 15px;
-            font-size: 0.8em;
-            z-index: 1000;
+        .result-error {
+            background: rgba(255,255,255,0.92);
+            color: #721c24;
+            padding: 10px 15px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            font-weight: 600;
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: default;
+            transform: none;
+            box-shadow: none;
         }
 
         @media (max-width: 768px) {
@@ -492,11 +503,6 @@
                 width: 80px;
                 height: 80px;
                 font-size: 2em;
-            }
-
-            /* Plovoucí štítek na telefonu zakrýval dlaždice */
-            .platform-badge {
-                display: none;
             }
         }
 
@@ -519,7 +525,7 @@
     </div>
 
     <div class="instructions">
-        Najděte slovo ve čtverci a srovnejte písmena. Posouvají se kliknutím nebo dotykem na písmeno, které přesouváte a vedle kterého je prázdný čtvereček. Případně šipkami. Nápověda: Když je písmeno na správné pozici, čtvereček zezelená.
+        Najdi slovo ve čtverci a srovnej písmena. Posouvají se kliknutím nebo dotykem na písmeno, které přesouváš a vedle kterého je prázdný čtvereček. Případně šipkami. Nápověda: Když je písmeno na správné pozici, čtvereček zezelená.
     </div>
 
     <div class="stats-bar">
@@ -553,15 +559,11 @@
     </div>
 
     <div style="max-width: 400px; margin: 0 auto 20px; padding: 16px 20px; background: rgba(255,255,255,0.85); border-radius: 12px; font-size: 0.88em; color: #555; line-height: 1.6; text-align: center;">
-        Písmenka_ jsou hra založená na hlavolamu Patnáctka. Pokud vás zajímá tenhle druh kreativity, možná by vás mohl zajímat kurz vibecodingu pro neprogramátory. Vede ho Pavel Kasík a Miloš Čermák. Víc informací: <a href="https://vibecoding.inspiruj.se" target="_blank" rel="noopener" style="color: #007bff;">vibecoding.inspiruj.se</a>
+        Písmenka_ jsou hra založená na hlavolamu Patnáctka. Pokud tě zajímá tenhle druh kreativity, možná by tě mohl zajímat kurz vibecodingu pro neprogramátory. Vede ho Pavel Kasík a Miloš Čermák. Víc informací: <a href="https://vibecoding.inspiruj.se" target="_blank" rel="noopener" style="color: #007bff;">vibecoding.inspiruj.se</a>
     </div>
 
     <div class="footer">
-        Vytvořeno s ❤️ | <a href="admin.html">Admin</a>
-    </div>
-
-    <div class="platform-badge">
-        ⚡ Powered by Vercel
+        Vytvořeno s ❤️
     </div>
 
     <div id="resultsModal" class="results-modal">
@@ -579,12 +581,14 @@
                 </div>
             </div>
             
+            <div id="resultError" class="result-error" hidden></div>
+
             <div class="player-name-form">
                 <input type="text" id="playerName" class="player-name-input" placeholder="Tvoje jméno" maxlength="20">
-                <button onclick="submitResult()" class="btn btn-success" style="width: 100%;">Odeslat výsledek</button>
+                <button id="submitButton" onclick="submitResult()" class="btn btn-success" style="width: 100%;">Odeslat výsledek</button>
             </div>
-            
-            <button onclick="closeResults()" class="btn btn-primary">Zkusit znovu</button>
+
+            <button onclick="playAgain()" class="btn btn-primary">Hrát znovu</button>
         </div>
     </div>
 
@@ -609,136 +613,86 @@
     <script>
         class CompetitivePuzzle {
             constructor() {
+                this.apiUrl = '/api/game';
                 this.currentWord = '';
                 this.goalState = [];
                 this.currentState = [];
+                this.emptyPos = { row: 2, col: 2 };
                 this.moveCount = 0;
+                this.moveLog = [];        // pozice posunutých dlaždic – server podle nich ověří řešení
+                this.gameToken = null;    // podepsaná hra od serveru
+                this.resultToken = null;  // podepsaný výsledek, čeká na odeslání se jménem
                 this.startTime = null;
                 this.timerInterval = null;
                 this.isGameActive = false;
-                this.emptyPos = { row: 2, col: 2 };
-                this.apiUrl = '/api/game';
-                this.wordDate = null;
+                this.isLoading = false;
+                this.roundId = 0;         // číslo hry – odpovědi ke starší hře se zahodí
                 this.countdownId = 0;
-                
-                this.loadTodaysWord();
+
                 this.bindEvents();
+                this.startRound();
             }
 
-            async loadTodaysWord() {
+            // Volání API: vrátí data, nebo vyhodí chybu se srozumitelnou zprávou
+            async request(params) {
+                const isGet = params.action === 'start_game' || params.action === 'get_leaderboard';
+                const url = isGet ? `${this.apiUrl}?action=${params.action}` : this.apiUrl;
+                const options = isGet ? {} : {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(params)
+                };
+
+                let data;
                 try {
-                    const response = await fetch(`${this.apiUrl}?action=get_current_word`);
-                    const data = await response.json();
-                    
-                    if (data.success && data.word) {
-                        this.currentWord = data.word;
-                        this.wordDate = data.date;
-                        this.setupGame();
-                    } else {
-                        this.showError('Nepodařilo se načíst dnešní slovo');
-                    }
+                    const response = await fetch(url, options);
+                    data = await response.json();
                 } catch (error) {
-                    this.showError('Chyba připojení k serveru');
                     console.error('Error:', error);
+                    throw new Error('Nepodařilo se spojit se serverem');
                 }
+                if (!data.success) throw new Error(data.error || 'Neznámá chyba');
+                return data;
             }
 
-            setupGame() {
-                this.goalState = this.createGoalState(this.currentWord);
-                this.reset();
-            }
-
-            createGoalState(word) {
-                const letters = word.split('');
-                letters.push('');
-                
-                const state = [];
-                for (let i = 0; i < 3; i++) {
-                    state[i] = [];
-                    for (let j = 0; j < 3; j++) {
-                        state[i][j] = letters[i * 3 + j];
-                    }
-                }
-                return state;
-            }
-
-            reset() {
-                // Zamíchat znovu, pokud je stav neřešitelný nebo (vzácně) už složený
-                let attempts = 0;
-                do {
-                    this.currentState = this.generateRandomState();
-                    attempts++;
-                } while ((!this.isSolvable(this.currentState) || this.isSolved()) && attempts < 100);
-                
-                this.findEmptyPosition();
-                this.moveCount = 0;
+            // Nová hra: zamíchaná písmena i "lístek" hry vydá server. Funguje to
+            // i přes půlnoc – server vždy vrátí slovo platné pro dnešek.
+            async startRound() {
+                if (this.isLoading) return;
+                this.isLoading = true;
+                const roundId = ++this.roundId;
+                this.countdownId++; // zruší případné běžící odpočítávání
                 this.isGameActive = false;
-                this.startTime = null;
-                
                 clearInterval(this.timerInterval);
-                
-                this.renderGrid();
-                this.updateDisplay();
-                this.updateGameStatus('playing');
-                this.startCountdown();
+
+                try {
+                    const data = await this.request({ action: 'start_game' });
+                    if (roundId !== this.roundId) return;
+
+                    this.currentWord = data.word;
+                    this.gameToken = data.token;
+                    this.resultToken = null;
+                    this.goalState = this.toGrid([...data.word, '']);
+                    this.currentState = this.toGrid(data.tiles);
+                    this.findEmptyPosition();
+                    this.moveCount = 0;
+                    this.moveLog = [];
+                    this.startTime = null;
+                    document.getElementById('timeDisplay').textContent = '00:00';
+
+                    this.renderGrid();
+                    this.updateDisplay();
+                    this.startCountdown();
+                } catch (error) {
+                    this.showError(error.message);
+                } finally {
+                    this.isLoading = false;
+                }
             }
 
-            generateRandomState() {
-                const letters = this.currentWord.split('');
-                letters.push('');
-                const shuffled = this.shuffleArray([...letters]);
-                
-                const state = [];
-                for (let i = 0; i < 3; i++) {
-                    state[i] = [];
-                    for (let j = 0; j < 3; j++) {
-                        state[i][j] = shuffled[i * 3 + j];
-                    }
-                }
-                
-                return state;
-            }
-
-            shuffleArray(array) {
-                for (let i = array.length - 1; i > 0; i--) {
-                    const j = Math.floor(Math.random() * (i + 1));
-                    [array[i], array[j]] = [array[j], array[i]];
-                }
-                return array;
-            }
-
-            isSolvable(state) {
-                const flat = [];
-                const letterToNumber = {};
-                let counter = 1;
-                
-                for (let i = 0; i < 3; i++) {
-                    for (let j = 0; j < 3; j++) {
-                        // Duplicitní písmena dostanou stejné číslo – jsou zaměnitelná
-                        if (this.goalState[i][j] !== '' && !(this.goalState[i][j] in letterToNumber)) {
-                            letterToNumber[this.goalState[i][j]] = counter++;
-                        }
-                    }
-                }
-                
-                for (let i = 0; i < 3; i++) {
-                    for (let j = 0; j < 3; j++) {
-                        if (state[i][j] !== '') {
-                            flat.push(letterToNumber[state[i][j]]);
-                        }
-                    }
-                }
-                
-                let inversions = 0;
-                for (let i = 0; i < flat.length - 1; i++) {
-                    for (let j = i + 1; j < flat.length; j++) {
-                        if (flat[i] > flat[j]) {
-                            inversions++;
-                        }
-                    }
-                }
-                
-                return inversions % 2 === 0;
+            // Ploché pole 9 políček → mřížka 3×3
+            toGrid(cells) {
+                return [cells.slice(0, 3), cells.slice(3, 6), cells.slice(6, 9)];
             }
 
             findEmptyPosition() {
@@ -914,6 +868,7 @@
 
                 this.emptyPos = { row, col };
                 this.moveCount++;
+                this.moveLog.push(row * 3 + col);
 
                 // Překreslit hned: dřívější zpožděné překreslení (200 ms) vracelo dlaždici
                 // po tažení prstem na chvíli zpátky a mohlo smazat odpočítávání nové hry
@@ -1015,85 +970,94 @@
                 return true;
             }
 
-            handleVictory() {
+            async handleVictory() {
                 this.isGameActive = false;
                 clearInterval(this.timerInterval);
                 this.updateGameStatus('solved');
-                
-                // Zobrazený čas musí přesně odpovídat odeslanému – ukazatel se jinak
-                // aktualizuje jen jednou za sekundu a mohl o sekundu zaostávat
-                const timeSeconds = Math.floor((Date.now() - this.startTime) / 1000);
-                const timeStr = this.formatTime(timeSeconds);
+                const roundId = this.roundId;
 
-                document.getElementById('timeDisplay').textContent = timeStr;
-                document.getElementById('finalMoves').textContent = this.moveCount;
-                document.getElementById('finalTime').textContent = timeStr;
+                // Než server výsledek potvrdí, ukazujeme čas z prohlížeče
+                this.showResult(this.moveCount, Math.floor((Date.now() - this.startTime) / 1000));
+                this.setResultError('');
+                const button = document.getElementById('submitButton');
+                button.disabled = true;
+                button.textContent = 'Ověřuji…';
+                document.getElementById('playerName').value = loadPlayerName();
                 document.getElementById('resultsModal').classList.add('show');
 
-                this.lastResult = {
-                    moves: this.moveCount,
-                    time: timeSeconds
-                };
+                try {
+                    // Server přehraje tahy, ověří řešení a sám změří čas
+                    const data = await this.request({
+                        action: 'finish_game',
+                        token: this.gameToken,
+                        moves: this.moveLog
+                    });
+                    if (roundId !== this.roundId) return;
 
-                // Naplnění sdílecích odkazů aktuálním výsledkem
-                const shareText = `Vyřešeno! Dnešní slovo na Písmenka_ za ${this.formatMoves(this.moveCount)} a ${timeStr}. Dokážeš to líp? 👉`;
+                    this.resultToken = data.result_token;
+                    this.showResult(data.moves, data.time); // oficiální čas pro žebříček
+                    button.disabled = false;
+                } catch (error) {
+                    if (roundId === this.roundId) this.setResultError(error.message);
+                } finally {
+                    button.textContent = 'Odeslat výsledek';
+                }
+            }
+
+            showResult(moves, seconds) {
+                const timeStr = this.formatTime(seconds);
+                document.getElementById('timeDisplay').textContent = timeStr;
+                document.getElementById('finalMoves').textContent = moves;
+                document.getElementById('finalTime').textContent = timeStr;
+
+                // Sdílecí odkazy s aktuálním výsledkem (Facebook vlastní text nepřevezme, jen odkaz)
+                const shareText = `Vyřešeno! Dnešní slovo na Písmenka_ za ${this.formatMoves(moves)} a ${timeStr}. Dokážeš to líp? 👉`;
                 const shareUrl = 'https://pismenka.inspiruj.se';
-
                 document.getElementById('shareTwitter').href =
                     `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText + ' ' + shareUrl)}`;
                 document.getElementById('shareFacebook').href =
-                    `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}&quote=${encodeURIComponent(shareText)}`;
+                    `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+            }
+
+            setResultError(message) {
+                const element = document.getElementById('resultError');
+                element.textContent = message;
+                element.hidden = !message;
             }
 
             async submitResult() {
-                const playerName = document.getElementById('playerName').value.trim() || 'Anonym';
-
-                if (!this.lastResult || this.submitting) return;
+                if (!this.resultToken || this.submitting) return;
                 this.submitting = true;
 
-                const btn = document.querySelector('#resultsModal .btn-success');
-                if (btn) btn.disabled = true;
+                const button = document.getElementById('submitButton');
+                button.disabled = true;
+                const playerName = document.getElementById('playerName').value.trim();
+                savePlayerName(playerName);
 
                 try {
-                    const response = await fetch(this.apiUrl, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            action: 'submit_result',
-                            word: this.currentWord,
-                            moves: this.lastResult.moves,
-                            time: this.lastResult.time,
-                            player_name: playerName
-                        })
+                    await this.request({
+                        action: 'submit_result',
+                        result_token: this.resultToken,
+                        player_name: playerName || 'Anonym'
                     });
-
-                    const data = await response.json();
-
-                    if (data.success) {
-                        this.lastResult = null;
-                        document.getElementById('resultsModal').classList.remove('show');
-                        this.loadLeaderboard();
-                        document.getElementById('shareModal').classList.add('show');
-                    } else {
-                        alert('Chyba při odesílání výsledku: ' + (data.error || 'Neznámá chyba'));
-                    }
+                    this.resultToken = null;
+                    document.getElementById('resultsModal').classList.remove('show');
+                    this.loadLeaderboard();
+                    document.getElementById('shareModal').classList.add('show');
                 } catch (error) {
-                    alert('Chyba připojení k serveru');
-                    console.error('Error:', error);
+                    this.setResultError(error.message);
+                    button.disabled = false;
                 } finally {
                     this.submitting = false;
-                    if (btn) btn.disabled = false;
                 }
             }
 
             async loadLeaderboard() {
                 try {
-                    const response = await fetch(`${this.apiUrl}?action=get_leaderboard`);
-                    const data = await response.json();
-                    
+                    const data = await this.request({ action: 'get_leaderboard' });
                     const container = document.getElementById('leaderboardList');
-                    
-                    if (data.success && data.leaderboard && data.leaderboard.length > 0) {
+
+                    if (data.leaderboard.length > 0) {
                         container.innerHTML = data.leaderboard.map(entry => {
                             let rankClass = '';
                             if (entry.rank === 1) rankClass = 'gold';
@@ -1155,16 +1119,32 @@
             return div.innerHTML;
         }
 
+        // Jméno si pamatujeme v prohlížeči, ať ho hráč nemusí psát pokaždé
+        // (try/catch: v některých anonymních režimech je localStorage zakázané)
+        function loadPlayerName() {
+            try {
+                return localStorage.getItem('pismenka_player_name') || '';
+            } catch {
+                return '';
+            }
+        }
+
+        function savePlayerName(name) {
+            try {
+                localStorage.setItem('pismenka_player_name', name);
+            } catch {
+                // nevadí, jen si jméno nezapamatujeme
+            }
+        }
+
         // Global functions
         function startNewGame() {
-            // Slovo ještě není načtené, nebo mezitím začal nový den (server počítá datum v UTC):
-            // načteme dnešní slovo, jinak by server odeslaný výsledek odmítl
-            const todayUtc = new Date().toISOString().split('T')[0];
-            if (!game.currentWord || game.wordDate !== todayUtc) {
-                game.loadTodaysWord();
-                return;
-            }
-            game.reset();
+            game.startRound();
+        }
+
+        function playAgain() {
+            document.getElementById('resultsModal').classList.remove('show');
+            game.startRound();
         }
 
         function toggleLeaderboard() {
@@ -1181,10 +1161,6 @@
 
         function submitResult() {
             game.submitResult();
-        }
-
-        function closeResults() {
-            document.getElementById('resultsModal').classList.remove('show');
         }
 
         function closeShareModal() {

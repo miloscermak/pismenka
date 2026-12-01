@@ -232,18 +232,6 @@
             box-shadow: 0 4px 15px rgba(0,0,0,0.2);
         }
 
-        .platform-badge {
-            position: fixed;
-            bottom: 20px;
-            right: 20px;
-            background: rgba(0,0,0,0.7);
-            color: white;
-            padding: 8px 12px;
-            border-radius: 15px;
-            font-size: 0.8em;
-            z-index: 1000;
-        }
-
         @media (max-width: 768px) {
             .stats-grid {
                 grid-template-columns: repeat(2, 1fr);
@@ -255,10 +243,6 @@
             }
             
             .time {
-                display: none;
-            }
-
-            .platform-badge {
                 display: none;
             }
         }
@@ -293,16 +277,20 @@
             <h2>📊 Statistiky</h2>
             <div class="stats-grid">
                 <div class="stats-card">
-                    <div id="totalPlayers" class="stats-value">-</div>
-                    <div class="stats-label">Celkem hráčů</div>
+                    <div id="todayWord" class="stats-value" style="font-size: 1.4em;">-</div>
+                    <div id="todayWordLabel" class="stats-label">Dnešní slovo</div>
                 </div>
                 <div class="stats-card">
-                    <div id="totalGames" class="stats-value">-</div>
-                    <div class="stats-label">Celkem her</div>
+                    <div id="todayPlayers" class="stats-value">-</div>
+                    <div class="stats-label">Dnes hráčů</div>
                 </div>
                 <div class="stats-card">
                     <div id="todayGames" class="stats-value">-</div>
                     <div class="stats-label">Dnes her</div>
+                </div>
+                <div class="stats-card">
+                    <div id="totalGames" class="stats-value">-</div>
+                    <div class="stats-label">Celkem her</div>
                 </div>
             </div>
             <button onclick="loadStats()" class="btn btn-primary">Obnovit statistiky</button>
@@ -318,7 +306,7 @@
             <button onclick="setNewWord()" class="btn btn-danger">🔄 Resetovat hru s novým slovem</button>
             <div id="wordMessage"></div>
             <p style="margin-top: 10px; font-size: 0.9em; color: #6c757d;">
-                ⚠️ Pozor: Tato akce archivuje předchozí den a resetuje aktuální žebříček!
+                ⚠️ Pozor: Žebříček pro nové slovo začne od nuly. Slovo platí do půlnoci, pak se vrátí automatický výběr.
             </p>
         </div>
 
@@ -331,10 +319,6 @@
             </div>
         </div>
 
-    </div>
-
-    <div class="platform-badge">
-        ⚡ Powered by Vercel
     </div>
 
     <script>
@@ -384,9 +368,12 @@
             .then(response => response.json())
             .then(data => {
                 if (data.success) {
-                    document.getElementById('totalPlayers').textContent = data.total_players;
-                    document.getElementById('totalGames').textContent = data.total_games;
+                    document.getElementById('todayWord').textContent = data.word;
+                    document.getElementById('todayWordLabel').textContent =
+                        data.word_is_custom ? 'Dnešní slovo (nastavené ručně)' : 'Dnešní slovo';
+                    document.getElementById('todayPlayers').textContent = data.today_players;
                     document.getElementById('todayGames').textContent = data.today_games;
+                    document.getElementById('totalGames').textContent = data.total_games;
                 }
             })
             .catch(error => console.error('Chyba načítání statistik:', error));
@@ -405,7 +392,7 @@
                 return;
             }
 
-            if (!confirm(`Opravdu chceš nastavit nové slovo "${word}"? Tato akce resetuje současný žebříček!`)) {
+            if (!confirm(`Opravdu chceš nastavit nové slovo "${word}"? Dnešní žebříček začne od nuly.`)) {
                 return;
             }
 
