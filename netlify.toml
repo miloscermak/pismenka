@@ -1,0 +1,15 @@
+# Statické soubory hry jsou v public/, API je Netlify Function v netlify/functions/
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+# Základní bezpečnostní hlavičky pro všechny stránky
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "DENY"
